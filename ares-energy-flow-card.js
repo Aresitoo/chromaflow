@@ -1,7 +1,7 @@
 /**
  * Home Assistant Real-Time Energy Flow & Autarky Scorecard Card
  * Hardware-accelerated SVG power flow with WAAPI stutter-free velocity scaling and 3-ring autarky scorecard.
- * Version: v2.6.2 (Security: fix Color Studio innerHTML XSS and harden hex parsing)
+ * Version: v2.6.3 (Fix Home solar kWh zeroing out when EV charges from grid)
  */
 
 const PALETTES = {
@@ -3546,9 +3546,8 @@ const mode = this._getLayoutMode();
       const kwhBattDischarge = this._parseEnergy(eBattDischarge);
       homeSolarKwh = Math.max(0, selfConsumedKwh - kwhBattCharge + kwhBattDischarge);
     }
-    if (hasEv && evDailyKwh > 0) {
-      homeSolarKwh = Math.max(0, homeSolarKwh - evDailyKwh);
-    }
+    // Do not subtract total EV daily kWh from solar self-consumption: evDailyKwh combines
+    // grid and solar charging, so subtracting it falsely zeroes Home solar on grid-charged days.
 
     const homeSolarLabel = (this._config?.home_net_battery && this._config?.allow_grid_to_battery) ? 'home use' : 'solar';
     el.pwrHome.textContent = fmtPwr(liveHomeW);
@@ -3988,7 +3987,7 @@ class HaEnergyFlowCard extends AresEnergyFlowCard {}
 const CARD_BUILD = (typeof __ARES_DEV_BUILD !== 'undefined' && __ARES_DEV_BUILD === true) ? 'dev' : 'prod';
 // Stamped version. .github/workflows/validate.yaml fails a tag push whose tag does not
 // match this string, so it cannot drift silently. Bump it in the release commit.
-const CARD_VERSION = '2.6.2';
+const CARD_VERSION = '2.6.3';
 AresEnergyFlowCard.BUILD = CARD_BUILD;
 AresEnergyFlowCard.VERSION = CARD_VERSION;
 AresEnergyFlowCardDev.BUILD = CARD_BUILD;
