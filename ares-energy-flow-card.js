@@ -1,7 +1,7 @@
 /**
  * Home Assistant Real-Time Energy Flow & Autarky Scorecard Card
  * Hardware-accelerated SVG power flow with WAAPI stutter-free velocity scaling and 3-ring autarky scorecard.
- * Version: v2.6.3 (Fix Home solar kWh zeroing out when EV charges from grid)
+ * Version: v2.6.4 (Fix EV SoC auto-detect collision with home battery_level and support none override)
  */
 
 const PALETTES = {
@@ -506,7 +506,11 @@ class AresEnergyFlowCard extends HTMLElement {
     const states = this._hass?.states || {};
 
     const resolve = (key, candidates) => {
-      if (cfgEnts[key]) return cfgEnts[key];
+      if (cfgEnts[key]) {
+        const v = String(cfgEnts[key]).trim();
+        if (v.toLowerCase() === 'none') return '';
+        return v;
+      }
       for (const cand of candidates) {
         if (states[cand] && states[cand].state !== 'unknown' && states[cand].state !== 'unavailable') return cand;
       }
@@ -593,7 +597,6 @@ class AresEnergyFlowCard extends HTMLElement {
         'sensor.tesla_ble_garage_charge_level',
         'sensor.tesla_battery_level',
         'sensor.ev_battery_level',
-        'sensor.battery_level',
         'sensor.ev_soc'
       ]),
       tesla_range: resolve('tesla_range', [
@@ -3987,7 +3990,7 @@ class HaEnergyFlowCard extends AresEnergyFlowCard {}
 const CARD_BUILD = (typeof __ARES_DEV_BUILD !== 'undefined' && __ARES_DEV_BUILD === true) ? 'dev' : 'prod';
 // Stamped version. .github/workflows/validate.yaml fails a tag push whose tag does not
 // match this string, so it cannot drift silently. Bump it in the release commit.
-const CARD_VERSION = '2.6.3';
+const CARD_VERSION = '2.6.4';
 AresEnergyFlowCard.BUILD = CARD_BUILD;
 AresEnergyFlowCard.VERSION = CARD_VERSION;
 AresEnergyFlowCardDev.BUILD = CARD_BUILD;
@@ -4113,7 +4116,11 @@ class AresEnergyFlowCardDevEditor extends HTMLElement {
     const states = this._hass?.states || {};
 
     const resolve = (key, candidates) => {
-      if (cfgEnts[key]) return cfgEnts[key];
+      if (cfgEnts[key]) {
+        const v = String(cfgEnts[key]).trim();
+        if (v.toLowerCase() === 'none') return '';
+        return v;
+      }
       for (const cand of candidates) {
         if (states[cand]) return cand;
       }
