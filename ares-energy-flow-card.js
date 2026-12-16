@@ -1025,8 +1025,11 @@ class AresEnergyFlowCard extends HTMLElement {
     }
 
     // Read live power & energy for each source (unavailable -> null, never 0.00)
-    let topSumW = 0;
-    let topSumKwh = 0;
+    let visibleTopSumW = 0;
+    let visibleTopSumKwh = 0;
+    let hiddenTopSumW = 0;
+    let hiddenTopSumKwh = 0;
+    let hiddenCount = 0;
     let allTopHaveEnergy = true;
     const readings = srcs.map((src) => {
       const st = this._hass?.states?.[src.power];
@@ -1036,12 +1039,21 @@ class AresEnergyFlowCard extends HTMLElement {
       const eUnavail = !src.daily_energy || !eSt || eSt.state === 'unavailable' || eSt.state === 'unknown';
       const kwh = eUnavail ? null : Math.max(0, this._parseEnergy(eSt));
       if (!src.isChild) {
-        if (w !== null) topSumW += w;
-        if (kwh !== null) topSumKwh += kwh;
-        else allTopHaveEnergy = false;
+        if (src.hidden) {
+          hiddenCount += 1;
+          if (w !== null) hiddenTopSumW += w;
+          if (kwh !== null) hiddenTopSumKwh += kwh;
+          else allTopHaveEnergy = false;
+        } else {
+          if (w !== null) visibleTopSumW += w;
+          if (kwh !== null) visibleTopSumKwh += kwh;
+          else allTopHaveEnergy = false;
+        }
       }
       return { w, kwh, unavail };
     });
+    const topSumW = visibleTopSumW + hiddenTopSumW;
+    const topSumKwh = visibleTopSumKwh + hiddenTopSumKwh;
 
     const baseLoadW = liveHomeW > 0 ? liveHomeW : topSumW;
     let tileIdx = 0;
@@ -1068,21 +1080,23 @@ class AresEnergyFlowCard extends HTMLElement {
     if (showRem) {
       const remTile = box.children[visibleSrcs.length];
       if (remTile) {
-        const remW = baseLoadW - topSumW;
-        const clampedW = Math.max(0, remW);
-        remTile.querySelector('.load-src-pwr').textContent = fmtPwr(clampedW);
+        const unmeteredW = baseLoadW - topSumW;
+        const otherDisplayW = Math.max(0, baseLoadW - visibleTopSumW);
+        remTile.querySelector('.load-src-pwr').textContent = fmtPwr(otherDisplayW);
         let remPctStr = '';
-        if (remW < -5) {
-          remPctStr = `(-${fmtPwr(-remW)})`;
+        if (unmeteredW < -5 && hiddenCount === 0) {
+          remPctStr = showPct ? `(-${fmtPwr(-unmeteredW)})` : '';
+          remTile.querySelector('.load-src-bar').style.width = '0%';
         } else {
-          const pct = baseLoadW > 0 ? Math.min(100, Math.round((clampedW / baseLoadW) * 100)) : 0;
+          const pct = baseLoadW > 0 ? Math.min(100, Math.round((otherDisplayW / baseLoadW) * 100)) : 0;
           remPctStr = (showPct && baseLoadW > 0) ? `${pct}%` : '';
           remTile.querySelector('.load-src-bar').style.width = `${pct}%`;
         }
         remTile.querySelector('.load-src-pct').textContent = remPctStr;
+        const subText = hiddenCount > 0 ? `unmetered + ${hiddenCount} hidden` : 'unmetered';
         const remKwhStr = (allTopHaveEnergy && Number.isFinite(totalLoadKwh))
-          ? `${Math.max(0, totalLoadKwh - topSumKwh).toFixed(1)} kWh unmetered`
-          : (showPct ? 'unmetered' : '');
+          ? `${Math.max(0, totalLoadKwh - visibleTopSumKwh).toFixed(1)} kWh ${subText}`
+          : (showPct ? subText : '');
         remTile.querySelector('.load-src-kwh').textContent = remKwhStr;
         const remRow2 = remTile.querySelectorAll('.load-src-row')[1];
         if (remRow2) remRow2.style.display = (remKwhStr || remPctStr) ? 'flex' : 'none';
