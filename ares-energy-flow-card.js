@@ -932,13 +932,20 @@ class AresEnergyFlowCard extends HTMLElement {
       }
     }
     const ordered = [];
+    const appendBranch = (node, depth) => {
+      ordered.push({ ...node, isChild: depth > 0, hidden: false });
+      const kids = childrenByParent.get(node.name) || [];
+      for (const kid of kids) {
+        appendBranch(kid, depth + 1);
+      }
+    };
     const visibleTop = topLevel.slice(0, maxTop);
     for (const top of visibleTop) {
-      ordered.push({ ...top, isChild: false });
-      const kids = childrenByParent.get(top.name) || [];
-      for (const kid of kids) {
-        ordered.push({ ...kid, isChild: true });
-      }
+      appendBranch(top, 0);
+    }
+    // Keep overflow top-level sources marked hidden so remainder math sums ALL metered top-level sources
+    for (const extra of topLevel.slice(maxTop)) {
+      ordered.push({ ...extra, isChild: false, hidden: true });
     }
     return ordered;
   }
@@ -947,7 +954,8 @@ class AresEnergyFlowCard extends HTMLElement {
     const card = this.shadowRoot.querySelector('ha-card');
     const box = this.shadowRoot.getElementById('load-sources');
     const showSources = this._config?.show_load_sources !== false;
-    const on = showSources && srcs.length >= 1;
+    const visibleSrcs = srcs.filter((s) => !s.hidden);
+    const on = showSources && visibleSrcs.length >= 1;
     const wasOn = card ? card.classList.contains('has-load-sources') : false;
     if (card) card.classList.toggle('has-load-sources', on);
     if (!box) return;
@@ -961,12 +969,12 @@ class AresEnergyFlowCard extends HTMLElement {
     const showRem = this._config?.show_load_remainder === true;
     const showPct = this._config?.show_load_source_pct !== false;
     const t = this._loadSrcTheme || {};
-    const key = srcs.map((s) => `${s.name}|${s.color}|${s.icon}|${s.parent}`).join(';') + `|rem:${showRem}`;
-    const expectedCount = srcs.length + (showRem ? 1 : 0);
+    const key = visibleSrcs.map((s) => `${s.name}|${s.power}|${s.daily_energy}|${s.color}|${s.icon}|${s.parent}`).join(';') + `|rem:${showRem}`;
+    const expectedCount = visibleSrcs.length + (showRem ? 1 : 0);
 
     if (this._loadSrcKey !== key || box.childElementCount !== expectedCount) {
       this._loadSrcKey = key;
-      const tilesHtml = srcs.map((src) => {
+      const tilesHtml = visibleSrcs.map((src) => {
         const iconHtml = src.icon && /^[a-z0-9_-]+:[a-z0-9_-]+$/i.test(src.icon)
           ? `<ha-icon icon="${esc(src.icon)}" style="--mdc-icon-size: 11px; flex-shrink: 0; color: ${safeColor(src.color || t.title || 'inherit')};"></ha-icon>`
           : '';
@@ -1036,8 +1044,10 @@ class AresEnergyFlowCard extends HTMLElement {
     });
 
     const baseLoadW = liveHomeW > 0 ? liveHomeW : topSumW;
+    let tileIdx = 0;
     srcs.forEach((src, i) => {
-      const tile = box.children[i];
+      if (src.hidden) return;
+      const tile = box.children[tileIdx++];
       if (!tile) return;
       const { w, kwh, unavail } = readings[i];
       tile.querySelector('.load-src-pwr').textContent = unavail ? '--' : fmtPwr(w);
@@ -1056,7 +1066,7 @@ class AresEnergyFlowCard extends HTMLElement {
     });
 
     if (showRem) {
-      const remTile = box.children[srcs.length];
+      const remTile = box.children[visibleSrcs.length];
       if (remTile) {
         const remW = baseLoadW - topSumW;
         const clampedW = Math.max(0, remW);
@@ -2220,10 +2230,6 @@ class AresEnergyFlowCard extends HTMLElement {
 
     this._solarSrcTheme = { border: cSolarBorder, title: cTitleSolar, pwr: cPwrSolar, kwh: cKwhSolar, bar: cBarSolar };
     this._loadSrcTheme = { border: cHomeBorder, title: cTitleHome, pwr: cPwrHome, kwh: cKwhHome, bar: cTitleHome };
-    const cardRoot = this.shadowRoot.querySelector('ha-card');
-    if (cardRoot) {
-      cardRoot.style.setProperty('--ares-load-tile-bg', isLight ? 'rgba(15, 23, 42, 0.04)' : 'rgba(0, 0, 0, 0.18)');
-    }
     this._canvasArea = this.shadowRoot.querySelector('.canvas-area');
     this._svg = this.shadowRoot.getElementById('flow-svg');
 
@@ -3775,6 +3781,10 @@ const mode = this._getLayoutMode();
     const homeSolarLabel = (this._config?.home_net_battery && this._config?.allow_grid_to_battery) ? 'home use' : 'solar';
     el.pwrHome.textContent = fmtPwr(liveHomeW);
     el.kwhHome.textContent = `${fmtKwh(homeSolarKwh)} kWh ${homeSolarLabel}`;
+    const cardRoot = this.shadowRoot?.querySelector('ha-card');
+    if (cardRoot) {
+      cardRoot.style.setProperty('--ares-load-tile-bg', isLight ? 'rgba(15, 23, 42, 0.04)' : 'rgba(0, 0, 0, 0.18)');
+    }
     const loadSrcs = this._getLoadSources();
     this._renderLoadSources(loadSrcs, fmtPwr, liveHomeW, selfConsumedKwh + kwhGridImport);
 
@@ -5195,7 +5205,7 @@ class AresEnergyFlowCardDevEditor extends HTMLElement {
         grid_daily_import: ents.grid_daily_import || '',
         grid_daily_export: ents.grid_daily_export || '',
         load_power: ents.load_power || '',
-        show_load_sources: this._config.show_load_sources !== false && editorLoadSrcs.length > 0,
+        show_load_sources: this._config.show_load_sources !== false,
         show_load_source_pct: this._config.show_load_source_pct !== false,
         show_load_remainder: this._config.show_load_remainder === true,
         load_sources_max: this._config.load_sources_max ?? 4,
@@ -5404,10 +5414,6 @@ class AresEnergyFlowCardDevEditor extends HTMLElement {
         if (val[k]) cfg.entities[k] = val[k];
         else delete cfg.entities[k];
       }
-      cfg.show_load_sources = Boolean(val.show_load_sources);
-      cfg.show_load_source_pct = val.show_load_source_pct !== false;
-      cfg.show_load_remainder = Boolean(val.show_load_remainder);
-      cfg.load_sources_max = parseInt(val.load_sources_max, 10) || 4;
       const prevLoadSrcs = Array.isArray(cfg.load_sources) ? cfg.load_sources : [];
       const loadSrcs = [];
       for (let i = 0; i < 4; i++) {
@@ -5429,6 +5435,12 @@ class AresEnergyFlowCardDevEditor extends HTMLElement {
       loadSrcs.push(...prevLoadSrcs.slice(4));
       if (loadSrcs.length) cfg.load_sources = loadSrcs;
       else delete cfg.load_sources;
+      cfg.show_load_sources = (prevLoadSrcs.length === 0 && loadSrcs.length > 0)
+        ? true
+        : Boolean(val.show_load_sources);
+      cfg.show_load_source_pct = val.show_load_source_pct !== false;
+      cfg.show_load_remainder = Boolean(val.show_load_remainder);
+      cfg.load_sources_max = parseInt(val.load_sources_max, 10) || 4;
 
       cfg.contract_power_limit_kw = parseFloat(val.contract_power_limit_kw) || 4.2;
       const rawWarnVal = parseFloat(val.contract_warning_pct);
