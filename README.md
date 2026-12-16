@@ -130,6 +130,7 @@ and discharged totals instead of live power.
 - **Solar Priority Toggle**: Choose whether grid imports route directly to Home or to your EV / battery charger when solar production is low.
 - **Bidirectional Battery Export**: Track home batteries discharging surplus energy back to the grid.
 - **Multiple Solar Sources**: Homes with two or more inverters or arrays can list each one under `solar_sources`. The Solar box keeps the combined total and adds a sub-tile per source with live power, today's yield and share of current output.
+- **Multiple Home Consumers (`load_sources`)**: Break down the Home box into sub-meters (buildings, heat pumps, A/C units, or sub-panels) via the visual editor or YAML. Supports optional `daily_energy`, `icon`, `color`, nested `parent:` circuits, an opt-in `Other` unmetered remainder (`show_load_remainder: true`), compact 1-line tiles (`show_load_source_pct: false`), and tap-to-`more-info` history.
 - **Battery Discharged Today**: A fourth scorecard row showing how much battery you used today, in kWh and as a share of your load, plus the same figure under the battery node's state of charge bar. Fully colourable and renameable like the other rows.
 - **Solcast Forecast Pacing**: Progress bar showing today's actual solar generation compared to the Solcast daily prediction.
 - **Grid Power Limit Warning**: Displays a warning badge when power consumption approaches your contracted breaker limit.
@@ -160,7 +161,7 @@ If ChromaFlow does not appear in the search yet, the store is still holding an o
 <details>
 <summary>Fallback: Add by GitHub link or custom repository</summary>
 
-If ChromaFlow does not appear in search yet, you can still add the repository directly:
+You can also add the repository directly:
 
 - **Marketplace (Home Assistant 2026.11+):** Go to Settings ➔ Marketplace, click the three dots (⋮) in the top right, choose Add from link, paste `https://github.com/Aresitoo/chromaflow`, and click Add.
 - **Legacy HACS:** Open HACS, click the three dots (⋮) ➔ Custom repositories, paste `https://github.com/Aresitoo/chromaflow`, set the category to Dashboard, and click Add.
@@ -189,7 +190,7 @@ Then open **ChromaFlow**, install it, and reload your browser.
 1. Download `ares-energy-flow-card.js` from the latest release.
 2. Copy the file into your Home Assistant `<config>/www/` directory.
 3. Add the resource reference in **Settings ➔ Dashboards ➔ Resources**:
-   - **URL**: `/local/ares-energy-flow-card.js?v=v2.6.2` (any tag works, e.g. the latest release)
+   - **URL**: `/local/ares-energy-flow-card.js?v=v2.7.0` (any tag works, e.g. the latest release)
    - **Resource Type**: `JavaScript Module`
 
 ### Dev-lab build
@@ -274,6 +275,24 @@ solar_sources:
     power: sensor.inverter_2_power
     daily_yield: sensor.inverter_2_energy_today
     color: "#ff9800" # optional accent for this sub-tile
+
+# Optional: Multiple Home Consumers / Sub-Meters (configured in Utility Grid & Power Limit or YAML)
+show_load_sources: true
+show_load_remainder: true # optional "Other" tile = total minus top-level meters
+show_load_source_pct: true # set false for compact 1-line tiles
+load_sources_max: 4 # max top-level consumers shown (overflow folds into Other)
+load_sources:
+  - name: House
+    power: sensor.house_power # W or kW (tap tile for more-info)
+    daily_energy: sensor.house_energy_today # optional (kWh)
+    icon: mdi:home # optional
+    color: "#00e5ff" # optional
+  - name: Garage
+    power: sensor.garage_power
+    parent: House # optional: indented under House, not counted twice in Other
+  - name: Heat Pump
+    power: sensor.heat_pump_power
+    icon: mdi:heat-pump
 
 # Optional: make the card background, border, corners, shadow and font follow your HA theme
 use_ha_theme: true
