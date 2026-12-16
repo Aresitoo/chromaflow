@@ -1061,16 +1061,21 @@ class AresEnergyFlowCard extends HTMLElement {
         const remW = baseLoadW - topSumW;
         const clampedW = Math.max(0, remW);
         remTile.querySelector('.load-src-pwr').textContent = fmtPwr(clampedW);
+        let remPctStr = '';
         if (remW < -5) {
-          remTile.querySelector('.load-src-pct').textContent = `(-${fmtPwr(-remW)})`;
+          remPctStr = `(-${fmtPwr(-remW)})`;
         } else {
           const pct = baseLoadW > 0 ? Math.min(100, Math.round((clampedW / baseLoadW) * 100)) : 0;
-          remTile.querySelector('.load-src-pct').textContent = (showPct && baseLoadW > 0) ? `${pct}%` : '';
+          remPctStr = (showPct && baseLoadW > 0) ? `${pct}%` : '';
           remTile.querySelector('.load-src-bar').style.width = `${pct}%`;
         }
-        remTile.querySelector('.load-src-kwh').textContent = (allTopHaveEnergy && Number.isFinite(totalLoadKwh))
+        remTile.querySelector('.load-src-pct').textContent = remPctStr;
+        const remKwhStr = (allTopHaveEnergy && Number.isFinite(totalLoadKwh))
           ? `${Math.max(0, totalLoadKwh - topSumKwh).toFixed(1)} kWh unmetered`
-          : 'unmetered';
+          : (showPct ? 'unmetered' : '');
+        remTile.querySelector('.load-src-kwh').textContent = remKwhStr;
+        const remRow2 = remTile.querySelectorAll('.load-src-row')[1];
+        if (remRow2) remRow2.style.display = (remKwhStr || remPctStr) ? 'flex' : 'none';
       }
     }
   }
@@ -5601,7 +5606,7 @@ class AresEnergyFlowCardDevEditor extends HTMLElement {
       { name: "grid_daily_export", label: "Today's Grid Export", selector: { entity: { domain: ["sensor"] } } },
       { name: "load_power", label: "Total House Consumption (Optional - auto-calculated)", selector: { entity: { domain: ["sensor"] } } },
       { name: "show_load_sources", label: "Show Home Sub-Meters (Buildings / Circuits)", selector: { boolean: {} } },
-      { name: "show_load_source_pct", label: "Show Consumer % Share (Uncheck for Compact Tiles)", selector: { boolean: {} } },
+      { name: "show_load_source_pct", label: "Show Consumer % & Sub-Labels (Uncheck for Compact Tiles)", selector: { boolean: {} } },
       { name: "show_load_remainder", label: "Show 'Other (Unmetered)' Remainder Tile", selector: { boolean: {} } },
       { name: "load_sources_max", label: "Max Top-Level Consumers Shown", selector: { number: { min: 1, max: 8, step: 1, mode: "box" } } },
       {
