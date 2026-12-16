@@ -1654,7 +1654,7 @@ class AresEnergyFlowCard extends HTMLElement {
         }
         .load-sources { display: none; flex-direction: column; gap: 4px; margin-top: 5px; }
         ha-card.has-load-sources .load-sources { display: flex; }
-        .load-src { border: 1px solid; border-radius: 7px; padding: 3px 6px 4px; background: rgba(0, 0, 0, 0.18); min-width: 0; transition: filter 0.15s ease; }
+        .load-src { border: 1px solid; border-radius: 7px; padding: 3px 6px 4px; background: var(--ares-load-tile-bg, rgba(0, 0, 0, 0.18)); min-width: 0; transition: filter 0.15s ease; }
         .load-src:hover { filter: brightness(1.12); }
         .load-src-child { margin-left: 10px; border-left-width: 2px; opacity: 0.92; }
         .load-src-other { border-style: dashed; opacity: 0.85; cursor: default; }
@@ -2210,6 +2210,10 @@ class AresEnergyFlowCard extends HTMLElement {
 
     this._solarSrcTheme = { border: cSolarBorder, title: cTitleSolar, pwr: cPwrSolar, kwh: cKwhSolar, bar: cBarSolar };
     this._loadSrcTheme = { border: cHomeBorder, title: cTitleHome, pwr: cPwrHome, kwh: cKwhHome, bar: cTitleHome };
+    const cardRoot = this.shadowRoot.querySelector('ha-card');
+    if (cardRoot) {
+      cardRoot.style.setProperty('--ares-load-tile-bg', isLight ? 'rgba(15, 23, 42, 0.04)' : 'rgba(0, 0, 0, 0.18)');
+    }
     this._canvasArea = this.shadowRoot.querySelector('.canvas-area');
     this._svg = this.shadowRoot.getElementById('flow-svg');
 
@@ -5163,6 +5167,16 @@ class AresEnergyFlowCardDevEditor extends HTMLElement {
     }
 
     if (this._forms.grid) {
+      const editorLoadSrcs = Array.isArray(this._config.load_sources) ? this._config.load_sources : [];
+      const loadSlots = {};
+      for (let i = 0; i < 4; i++) {
+        const src = editorLoadSrcs[i] || {};
+        loadSlots[`load_source_${i + 1}_name`] = src.name || '';
+        loadSlots[`load_source_${i + 1}_power`] = src.power || src.entity || '';
+        loadSlots[`load_source_${i + 1}_daily_energy`] = src.daily_energy || '';
+        loadSlots[`load_source_${i + 1}_icon`] = src.icon || '';
+        loadSlots[`load_source_${i + 1}_parent`] = src.parent || '';
+      }
       this._forms.grid.data = {
         show_grid_in: this._config.show_grid_in !== false,
         show_grid_out: this._config.show_grid_out !== false && this._config.show_export !== false,
@@ -5171,6 +5185,10 @@ class AresEnergyFlowCardDevEditor extends HTMLElement {
         grid_daily_import: ents.grid_daily_import || '',
         grid_daily_export: ents.grid_daily_export || '',
         load_power: ents.load_power || '',
+        show_load_sources: this._config.show_load_sources !== false && editorLoadSrcs.length > 0,
+        show_load_remainder: this._config.show_load_remainder === true,
+        load_sources_max: this._config.load_sources_max ?? 4,
+        ...loadSlots,
         contract_power_limit_kw: this._config.contract_power_limit_kw ?? 4.2,
         contract_warning_pct: Math.round((this._config.contract_warning_pct ?? 0.85) <= 1.0 ? (this._config.contract_warning_pct ?? 0.85) * 100 : (this._config.contract_warning_pct ?? 0.85))
       };
@@ -5375,6 +5393,31 @@ class AresEnergyFlowCardDevEditor extends HTMLElement {
         if (val[k]) cfg.entities[k] = val[k];
         else delete cfg.entities[k];
       }
+      cfg.show_load_sources = Boolean(val.show_load_sources);
+      cfg.show_load_remainder = Boolean(val.show_load_remainder);
+      cfg.load_sources_max = parseInt(val.load_sources_max, 10) || 4;
+      const prevLoadSrcs = Array.isArray(cfg.load_sources) ? cfg.load_sources : [];
+      const loadSrcs = [];
+      for (let i = 0; i < 4; i++) {
+        const power = val[`load_source_${i + 1}_power`];
+        if (!power) continue;
+        const src = { ...(prevLoadSrcs[i] || {}) };
+        delete src.entity;
+        src.power = power;
+        const nm = val[`load_source_${i + 1}_name`];
+        if (nm) src.name = nm; else delete src.name;
+        const de = val[`load_source_${i + 1}_daily_energy`];
+        if (de) src.daily_energy = de; else delete src.daily_energy;
+        const ic = val[`load_source_${i + 1}_icon`];
+        if (ic) src.icon = ic; else delete src.icon;
+        const pa = val[`load_source_${i + 1}_parent`];
+        if (pa) src.parent = pa; else delete src.parent;
+        loadSrcs.push(src);
+      }
+      loadSrcs.push(...prevLoadSrcs.slice(4));
+      if (loadSrcs.length) cfg.load_sources = loadSrcs;
+      else delete cfg.load_sources;
+
       cfg.contract_power_limit_kw = parseFloat(val.contract_power_limit_kw) || 4.2;
       const rawWarnVal = parseFloat(val.contract_warning_pct);
       cfg.contract_warning_pct = (rawWarnVal > 1) ? (rawWarnVal / 100.0) : (rawWarnVal || 0.85);
@@ -5550,6 +5593,37 @@ class AresEnergyFlowCardDevEditor extends HTMLElement {
       { name: "grid_daily_import", label: "Today's Grid Import", selector: { entity: { domain: ["sensor"] } } },
       { name: "grid_daily_export", label: "Today's Grid Export", selector: { entity: { domain: ["sensor"] } } },
       { name: "load_power", label: "Total House Consumption (Optional - auto-calculated)", selector: { entity: { domain: ["sensor"] } } },
+      { name: "show_load_sources", label: "Show Home Sub-Meters (Buildings / Circuits)", selector: { boolean: {} } },
+      { name: "show_load_remainder", label: "Show 'Other (Unmetered)' Remainder Tile", selector: { boolean: {} } },
+      { name: "load_sources_max", label: "Max Top-Level Consumers Shown", selector: { number: { min: 1, max: 8, step: 1, mode: "box" } } },
+      {
+        type: "expandable",
+        name: "",
+        flatten: true,
+        title: "Home Consumers / Sub-Meters (Slots 1–4)",
+        schema: [
+          { name: "load_source_1_name", label: "Consumer 1: Name", selector: { text: {} } },
+          { name: "load_source_1_power", label: "Consumer 1: Live Power", selector: { entity: { domain: ["sensor"] } } },
+          { name: "load_source_1_daily_energy", label: "Consumer 1: Energy Today (Optional)", selector: { entity: { domain: ["sensor"] } } },
+          { name: "load_source_1_icon", label: "Consumer 1: Icon (Optional, e.g. mdi:home)", selector: { icon: {} } },
+          { name: "load_source_1_parent", label: "Consumer 1: Parent Name (Optional)", selector: { text: {} } },
+          { name: "load_source_2_name", label: "Consumer 2: Name", selector: { text: {} } },
+          { name: "load_source_2_power", label: "Consumer 2: Live Power", selector: { entity: { domain: ["sensor"] } } },
+          { name: "load_source_2_daily_energy", label: "Consumer 2: Energy Today (Optional)", selector: { entity: { domain: ["sensor"] } } },
+          { name: "load_source_2_icon", label: "Consumer 2: Icon (Optional)", selector: { icon: {} } },
+          { name: "load_source_2_parent", label: "Consumer 2: Parent Name (Optional)", selector: { text: {} } },
+          { name: "load_source_3_name", label: "Consumer 3: Name", selector: { text: {} } },
+          { name: "load_source_3_power", label: "Consumer 3: Live Power", selector: { entity: { domain: ["sensor"] } } },
+          { name: "load_source_3_daily_energy", label: "Consumer 3: Energy Today (Optional)", selector: { entity: { domain: ["sensor"] } } },
+          { name: "load_source_3_icon", label: "Consumer 3: Icon (Optional)", selector: { icon: {} } },
+          { name: "load_source_3_parent", label: "Consumer 3: Parent Name (Optional)", selector: { text: {} } },
+          { name: "load_source_4_name", label: "Consumer 4: Name", selector: { text: {} } },
+          { name: "load_source_4_power", label: "Consumer 4: Live Power", selector: { entity: { domain: ["sensor"] } } },
+          { name: "load_source_4_daily_energy", label: "Consumer 4: Energy Today (Optional)", selector: { entity: { domain: ["sensor"] } } },
+          { name: "load_source_4_icon", label: "Consumer 4: Icon (Optional)", selector: { icon: {} } },
+          { name: "load_source_4_parent", label: "Consumer 4: Parent Name (Optional)", selector: { text: {} } }
+        ]
+      },
       { name: "contract_power_limit_kw", label: "Grid Power Limit (kW / ICP)", selector: { number: { min: 1, max: 50, step: 0.1, mode: "box" } } },
       { name: "contract_warning_pct", label: "Warning Alert Threshold (%)", selector: { number: { min: 50, max: 100, step: 5, unit_of_measurement: "%", mode: "slider" } } }
     ];
