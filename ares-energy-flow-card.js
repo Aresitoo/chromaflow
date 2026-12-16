@@ -959,6 +959,7 @@ class AresEnergyFlowCard extends HTMLElement {
     }
 
     const showRem = this._config?.show_load_remainder === true;
+    const showPct = this._config?.show_load_source_pct !== false;
     const t = this._loadSrcTheme || {};
     const key = srcs.map((s) => `${s.name}|${s.color}|${s.icon}|${s.parent}`).join(';') + `|rem:${showRem}`;
     const expectedCount = srcs.length + (showRem ? 1 : 0);
@@ -1040,13 +1041,17 @@ class AresEnergyFlowCard extends HTMLElement {
       if (!tile) return;
       const { w, kwh, unavail } = readings[i];
       tile.querySelector('.load-src-pwr').textContent = unavail ? '--' : fmtPwr(w);
-      tile.querySelector('.load-src-kwh').textContent = kwh !== null
+      const kwhStr = kwh !== null
         ? `${kwh.toFixed(1)} kWh today`
         : (src.daily_energy ? '--' : '');
+      tile.querySelector('.load-src-kwh').textContent = kwhStr;
       const pct = (!unavail && baseLoadW > 0) ? Math.min(100, Math.round((w / baseLoadW) * 100)) : 0;
-      tile.querySelector('.load-src-pct').textContent = src.isChild
-        ? `in ${src.parent}`
-        : ((!unavail && baseLoadW > 0) ? `${pct}%` : '');
+      const pctStr = showPct
+        ? (src.isChild ? `in ${src.parent}` : ((!unavail && baseLoadW > 0) ? `${pct}%` : ''))
+        : '';
+      tile.querySelector('.load-src-pct').textContent = pctStr;
+      const row2 = tile.querySelectorAll('.load-src-row')[1];
+      if (row2) row2.style.display = (kwhStr || pctStr) ? 'flex' : 'none';
       tile.querySelector('.load-src-bar').style.width = `${pct}%`;
     });
 
@@ -1060,7 +1065,7 @@ class AresEnergyFlowCard extends HTMLElement {
           remTile.querySelector('.load-src-pct').textContent = `(-${fmtPwr(-remW)})`;
         } else {
           const pct = baseLoadW > 0 ? Math.min(100, Math.round((clampedW / baseLoadW) * 100)) : 0;
-          remTile.querySelector('.load-src-pct').textContent = baseLoadW > 0 ? `${pct}%` : '';
+          remTile.querySelector('.load-src-pct').textContent = (showPct && baseLoadW > 0) ? `${pct}%` : '';
           remTile.querySelector('.load-src-bar').style.width = `${pct}%`;
         }
         remTile.querySelector('.load-src-kwh').textContent = (allTopHaveEnergy && Number.isFinite(totalLoadKwh))
@@ -5186,6 +5191,7 @@ class AresEnergyFlowCardDevEditor extends HTMLElement {
         grid_daily_export: ents.grid_daily_export || '',
         load_power: ents.load_power || '',
         show_load_sources: this._config.show_load_sources !== false && editorLoadSrcs.length > 0,
+        show_load_source_pct: this._config.show_load_source_pct !== false,
         show_load_remainder: this._config.show_load_remainder === true,
         load_sources_max: this._config.load_sources_max ?? 4,
         ...loadSlots,
@@ -5394,6 +5400,7 @@ class AresEnergyFlowCardDevEditor extends HTMLElement {
         else delete cfg.entities[k];
       }
       cfg.show_load_sources = Boolean(val.show_load_sources);
+      cfg.show_load_source_pct = val.show_load_source_pct !== false;
       cfg.show_load_remainder = Boolean(val.show_load_remainder);
       cfg.load_sources_max = parseInt(val.load_sources_max, 10) || 4;
       const prevLoadSrcs = Array.isArray(cfg.load_sources) ? cfg.load_sources : [];
@@ -5594,6 +5601,7 @@ class AresEnergyFlowCardDevEditor extends HTMLElement {
       { name: "grid_daily_export", label: "Today's Grid Export", selector: { entity: { domain: ["sensor"] } } },
       { name: "load_power", label: "Total House Consumption (Optional - auto-calculated)", selector: { entity: { domain: ["sensor"] } } },
       { name: "show_load_sources", label: "Show Home Sub-Meters (Buildings / Circuits)", selector: { boolean: {} } },
+      { name: "show_load_source_pct", label: "Show Consumer % Share (Uncheck for Compact Tiles)", selector: { boolean: {} } },
       { name: "show_load_remainder", label: "Show 'Other (Unmetered)' Remainder Tile", selector: { boolean: {} } },
       { name: "load_sources_max", label: "Max Top-Level Consumers Shown", selector: { number: { min: 1, max: 8, step: 1, mode: "box" } } },
       {
