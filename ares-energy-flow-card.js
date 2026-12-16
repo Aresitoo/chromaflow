@@ -886,6 +886,190 @@ class AresEnergyFlowCard extends HTMLElement {
     });
   }
 
+  _getLoadSources() {
+    if (this._config?.show_load_sources === false) return [];
+    const raw = this._config && this._config.load_sources;
+    if (!Array.isArray(raw)) return [];
+    const parsed = raw
+      .filter((src) => src && (src.power || src.entity))
+      .map((src, i) => ({
+        name: String(src.name || `Load ${i + 1}`).trim(),
+        power: String(src.power || src.entity).trim(),
+        daily_energy: String(src.daily_energy || '').trim(),
+        icon: String(src.icon || '').trim(),
+        color: String(src.color || '').trim(),
+        parent: String(src.parent || '').trim()
+      }));
+
+    // Validate parent references: reject unknown, self-parent, and cycles
+    const byName = new Map(parsed.map((s) => [s.name, s]));
+    for (const s of parsed) {
+      if (!s.parent || s.parent === s.name || !byName.has(s.parent)) {
+        s.parent = '';
+        continue;
+      }
+      const seen = new Set([s.name]);
+      let cur = byName.get(s.parent);
+      let cycle = false;
+      while (cur) {
+        if (seen.has(cur.name)) { cycle = true; break; }
+        seen.add(cur.name);
+        cur = cur.parent ? byName.get(cur.parent) : null;
+      }
+      if (cycle) s.parent = '';
+    }
+
+    // Order top-level sources with their direct children immediately underneath
+    const maxTop = Number.isFinite(Number(this._config?.load_sources_max))
+      ? Math.max(1, Math.round(Number(this._config.load_sources_max)))
+      : 4;
+    const topLevel = parsed.filter((s) => !s.parent);
+    const childrenByParent = new Map();
+    for (const s of parsed) {
+      if (s.parent) {
+        if (!childrenByParent.has(s.parent)) childrenByParent.set(s.parent, []);
+        childrenByParent.get(s.parent).push(s);
+      }
+    }
+    const ordered = [];
+    const visibleTop = topLevel.slice(0, maxTop);
+    for (const top of visibleTop) {
+      ordered.push({ ...top, isChild: false });
+      const kids = childrenByParent.get(top.name) || [];
+      for (const kid of kids) {
+        ordered.push({ ...kid, isChild: true });
+      }
+    }
+    return ordered;
+  }
+
+  _renderLoadSources(srcs, fmtPwr, liveHomeW, totalLoadKwh) {
+    const card = this.shadowRoot.querySelector('ha-card');
+    const box = this.shadowRoot.getElementById('load-sources');
+    const showSources = this._config?.show_load_sources !== false;
+    const on = showSources && srcs.length >= 1;
+    const wasOn = card ? card.classList.contains('has-load-sources') : false;
+    if (card) card.classList.toggle('has-load-sources', on);
+    if (!box) return;
+    if (!on) {
+      if (box.childElementCount) box.innerHTML = '';
+      this._loadSrcKey = '';
+      if (wasOn) requestAnimationFrame(() => this._updateFlowPaths());
+      return;
+    }
+
+    const showRem = this._config?.show_load_remainder === true;
+    const t = this._loadSrcTheme || {};
+    const key = srcs.map((s) => `${s.name}|${s.color}|${s.icon}|${s.parent}`).join(';') + `|rem:${showRem}`;
+    const expectedCount = srcs.length + (showRem ? 1 : 0);
+
+    if (this._loadSrcKey !== key || box.childElementCount !== expectedCount) {
+      this._loadSrcKey = key;
+      const tilesHtml = srcs.map((src) => {
+        const iconHtml = src.icon && /^[a-z0-9_-]+:[a-z0-9_-]+$/i.test(src.icon)
+          ? `<ha-icon icon="${esc(src.icon)}" style="--mdc-icon-size: 11px; flex-shrink: 0; color: ${safeColor(src.color || t.title || 'inherit')};"></ha-icon>`
+          : '';
+        return `
+          <div class="load-src${src.isChild ? ' load-src-child' : ''}" data-entity="${esc(src.power)}" style="border-color: ${safeColor(src.color || t.border || 'rgba(255,255,255,0.2)')}; cursor: pointer;" title="Tap for sensor history">
+            <div class="load-src-row">
+              <span class="load-src-name" style="color: ${safeColor(src.color || t.title || 'inherit')};">${iconHtml}<span>${esc(src.name)}</span></span>
+              <span class="load-src-pwr" style="color: ${safeColor(t.pwr || 'inherit')};">--</span>
+            </div>
+            <div class="load-src-row">
+              <span class="load-src-kwh" style="color: ${safeColor(t.kwh || 'inherit')};"></span>
+              <span class="load-src-pct" style="color: ${safeColor(t.kwh || 'inherit')};"></span>
+            </div>
+            <div class="load-src-track"><div class="load-src-bar" style="background: ${safeColor(src.color || t.bar || '#00e5ff')};"></div></div>
+          </div>`;
+      }).join('');
+
+      const remHtml = showRem ? `
+        <div class="load-src load-src-other" style="border-color: ${safeColor(t.border || 'rgba(255,255,255,0.2)')};">
+          <div class="load-src-row">
+            <span class="load-src-name" style="color: ${safeColor(t.kwh || 'inherit')};"><span>Other</span></span>
+            <span class="load-src-pwr" style="color: ${safeColor(t.pwr || 'inherit')};">--</span>
+          </div>
+          <div class="load-src-row">
+            <span class="load-src-kwh" style="color: ${safeColor(t.kwh || 'inherit')};">unmetered</span>
+            <span class="load-src-pct" style="color: ${safeColor(t.kwh || 'inherit')};"></span>
+          </div>
+          <div class="load-src-track"><div class="load-src-bar" style="background: ${safeColor(t.kwh || 'rgba(255,255,255,0.4)')};"></div></div>
+        </div>` : '';
+
+      box.innerHTML = tilesHtml + remHtml;
+      box.querySelectorAll('.load-src[data-entity]').forEach((el) => {
+        el.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          const entityId = el.getAttribute('data-entity');
+          if (entityId) {
+            this.dispatchEvent(new CustomEvent('hass-more-info', {
+              bubbles: true,
+              composed: true,
+              detail: { entityId }
+            }));
+          }
+        });
+      });
+      requestAnimationFrame(() => this._updateFlowPaths());
+    } else if (!wasOn) {
+      requestAnimationFrame(() => this._updateFlowPaths());
+    }
+
+    // Read live power & energy for each source (unavailable -> null, never 0.00)
+    let topSumW = 0;
+    let topSumKwh = 0;
+    let allTopHaveEnergy = true;
+    const readings = srcs.map((src) => {
+      const st = this._hass?.states?.[src.power];
+      const unavail = !st || st.state === 'unavailable' || st.state === 'unknown';
+      const w = unavail ? null : Math.max(0, this._parsePower(st));
+      const eSt = src.daily_energy ? this._hass?.states?.[src.daily_energy] : null;
+      const eUnavail = !src.daily_energy || !eSt || eSt.state === 'unavailable' || eSt.state === 'unknown';
+      const kwh = eUnavail ? null : Math.max(0, this._parseEnergy(eSt));
+      if (!src.isChild) {
+        if (w !== null) topSumW += w;
+        if (kwh !== null) topSumKwh += kwh;
+        else allTopHaveEnergy = false;
+      }
+      return { w, kwh, unavail };
+    });
+
+    const baseLoadW = liveHomeW > 0 ? liveHomeW : topSumW;
+    srcs.forEach((src, i) => {
+      const tile = box.children[i];
+      if (!tile) return;
+      const { w, kwh, unavail } = readings[i];
+      tile.querySelector('.load-src-pwr').textContent = unavail ? '--' : fmtPwr(w);
+      tile.querySelector('.load-src-kwh').textContent = kwh !== null
+        ? `${kwh.toFixed(1)} kWh today`
+        : (src.daily_energy ? '--' : '');
+      const pct = (!unavail && baseLoadW > 0) ? Math.min(100, Math.round((w / baseLoadW) * 100)) : 0;
+      tile.querySelector('.load-src-pct').textContent = src.isChild
+        ? `in ${src.parent}`
+        : ((!unavail && baseLoadW > 0) ? `${pct}%` : '');
+      tile.querySelector('.load-src-bar').style.width = `${pct}%`;
+    });
+
+    if (showRem) {
+      const remTile = box.children[srcs.length];
+      if (remTile) {
+        const remW = baseLoadW - topSumW;
+        const clampedW = Math.max(0, remW);
+        remTile.querySelector('.load-src-pwr').textContent = fmtPwr(clampedW);
+        if (remW < -5) {
+          remTile.querySelector('.load-src-pct').textContent = `(-${fmtPwr(-remW)})`;
+        } else {
+          const pct = baseLoadW > 0 ? Math.min(100, Math.round((clampedW / baseLoadW) * 100)) : 0;
+          remTile.querySelector('.load-src-pct').textContent = baseLoadW > 0 ? `${pct}%` : '';
+          remTile.querySelector('.load-src-bar').style.width = `${pct}%`;
+        }
+        remTile.querySelector('.load-src-kwh').textContent = (allTopHaveEnergy && Number.isFinite(totalLoadKwh))
+          ? `${Math.max(0, totalLoadKwh - topSumKwh).toFixed(1)} kWh unmetered`
+          : 'unmetered';
+      }
+    }
+  }
+
   setConfig(config) {
     if (!config) {
       throw new Error("Invalid configuration");
@@ -1461,6 +1645,26 @@ class AresEnergyFlowCard extends HTMLElement {
         .solar-src-track { margin-top: 3px; height: 2px; background: rgba(255, 255, 255, 0.08); border-radius: 2px; overflow: hidden; }
         .solar-src-bar { height: 100%; width: 0%; transition: width 0.4s ease; }
 
+        /* Multiple load consumers (load_sources): per-consumer sub-tiles inside the Home node */
+        ha-card.has-load-sources .canvas-area {
+          height: calc(300px + max(0px, (var(--ares-font-scale, 1) - 1) * 130px));
+        }
+        ha-card.layout-dual.has-load-sources .canvas-area, ha-card.layout-battery-left.has-load-sources .canvas-area {
+          height: calc(340px + max(0px, (var(--ares-font-scale, 1) - 1) * 130px));
+        }
+        .load-sources { display: none; flex-direction: column; gap: 4px; margin-top: 5px; }
+        ha-card.has-load-sources .load-sources { display: flex; }
+        .load-src { border: 1px solid; border-radius: 7px; padding: 3px 6px 4px; background: rgba(0, 0, 0, 0.18); min-width: 0; transition: filter 0.15s ease; }
+        .load-src:hover { filter: brightness(1.12); }
+        .load-src-child { margin-left: 10px; border-left-width: 2px; opacity: 0.92; }
+        .load-src-other { border-style: dashed; opacity: 0.85; cursor: default; }
+        .load-src-row { display: flex; justify-content: space-between; align-items: baseline; gap: 4px; min-width: 0; }
+        .load-src-name { display: inline-flex; align-items: center; gap: 3px; font-size: calc(10px * var(--ares-font-scale, 1)); font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+        .load-src-pwr { font-size: calc(12.5px * var(--ares-font-scale, 1)); font-weight: 900; font-variant-numeric: tabular-nums; white-space: nowrap; }
+        .load-src-kwh, .load-src-pct { font-size: calc(9px * var(--ares-font-scale, 1)); font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
+        .load-src-track { margin-top: 3px; height: 2px; background: rgba(255, 255, 255, 0.08); border-radius: 2px; overflow: hidden; }
+        .load-src-bar { height: 100%; width: 0%; transition: width 0.4s ease; }
+
         .node {
           position: relative;
           width: 100%;
@@ -1836,6 +2040,7 @@ class AresEnergyFlowCard extends HTMLElement {
                 </div>
                 <div id="pwr-home" class="node-pwr" style="color: ${cPwrHome};">0 W</div>
                 <div id="kwh-home" class="node-kwh" style="color: ${cKwhHome};">0.00 kWh solar</div>
+                <div id="load-sources" class="load-sources"></div>
               </div>
 
               <!-- Node: Electric Vehicle (Right-Middle) -->
@@ -2004,6 +2209,7 @@ class AresEnergyFlowCard extends HTMLElement {
     `;
 
     this._solarSrcTheme = { border: cSolarBorder, title: cTitleSolar, pwr: cPwrSolar, kwh: cKwhSolar, bar: cBarSolar };
+    this._loadSrcTheme = { border: cHomeBorder, title: cTitleHome, pwr: cPwrHome, kwh: cKwhHome, bar: cTitleHome };
     this._canvasArea = this.shadowRoot.querySelector('.canvas-area');
     this._svg = this.shadowRoot.getElementById('flow-svg');
 
@@ -3555,6 +3761,8 @@ const mode = this._getLayoutMode();
     const homeSolarLabel = (this._config?.home_net_battery && this._config?.allow_grid_to_battery) ? 'home use' : 'solar';
     el.pwrHome.textContent = fmtPwr(liveHomeW);
     el.kwhHome.textContent = `${fmtKwh(homeSolarKwh)} kWh ${homeSolarLabel}`;
+    const loadSrcs = this._getLoadSources();
+    this._renderLoadSources(loadSrcs, fmtPwr, liveHomeW, selfConsumedKwh + kwhGridImport);
 
     // Dynamic Home Badge (restored from original design)
     const showHomeBadge = (this._config?.show_home_badge !== false);
