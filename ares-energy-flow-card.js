@@ -1,7 +1,7 @@
 /**
  * Home Assistant Real-Time Energy Flow & Autarky Scorecard Card
  * Hardware-accelerated SVG power flow with WAAPI stutter-free velocity scaling and 3-ring autarky scorecard.
- * Version: v2.7.1 (Customizable sub-line labels, wrapping scorecard titles, and HA locale number formatting)
+ * Version: v2.7.2 (Locale-aware sub-tiles, cached Intl.NumberFormat, and hoisted labels)
  */
 
 const PALETTES = {
@@ -848,7 +848,9 @@ class AresEnergyFlowCard extends HTMLElement {
       }));
   }
 
-  _renderSolarSources(srcs, watts, fmtPwr, liveSolarW) {
+  _renderSolarSources(srcs, watts, fmtPwr, liveSolarW, fmtDec, lblKwhToday) {
+    const _fmt1 = (n) => (fmtDec ? fmtDec(n, 1) : n.toFixed(1));
+    const _lblToday = lblKwhToday || this._getLabels().kwh_today;
     const card = this.shadowRoot.querySelector('ha-card');
     const box = this.shadowRoot.getElementById('solar-sources');
     const showSources = this._config?.show_solar_sources !== false;
@@ -889,8 +891,7 @@ class AresEnergyFlowCard extends HTMLElement {
       if (!tile) return;
       tile.querySelector('.solar-src-pwr').textContent = fmtPwr(watts[i]);
       const eY = src.daily_yield ? this._hass.states[src.daily_yield] : null;
-      const _lblKwhToday = this._getLabels().kwh_today;
-      tile.querySelector('.solar-src-kwh').textContent = eY ? `${this._parseEnergy(eY).toFixed(1)} ${_lblKwhToday}` : '';
+      tile.querySelector('.solar-src-kwh').textContent = eY ? `${_fmt1(this._parseEnergy(eY))} ${_lblToday}` : '';
       const pct = basePwr > 0 ? Math.round((watts[i] / basePwr) * 100) : 0;
       tile.querySelector('.solar-src-pct').textContent = basePwr > 0 ? `${pct}%` : '';
       tile.querySelector('.solar-src-bar').style.width = `${pct}%`;
@@ -961,7 +962,9 @@ class AresEnergyFlowCard extends HTMLElement {
     return ordered;
   }
 
-  _renderLoadSources(srcs, fmtPwr, liveHomeW, totalLoadKwh) {
+  _renderLoadSources(srcs, fmtPwr, liveHomeW, totalLoadKwh, fmtDec, lblKwhToday) {
+    const _fmt1 = (n) => (fmtDec ? fmtDec(n, 1) : n.toFixed(1));
+    const _lblToday = lblKwhToday || this._getLabels().kwh_today;
     const card = this.shadowRoot.querySelector('ha-card');
     const box = this.shadowRoot.getElementById('load-sources');
     const showSources = this._config?.show_load_sources !== false;
@@ -1075,7 +1078,7 @@ class AresEnergyFlowCard extends HTMLElement {
       const { w, kwh, unavail } = readings[i];
       tile.querySelector('.load-src-pwr').textContent = unavail ? '--' : fmtPwr(w);
       const kwhStr = kwh !== null
-        ? `${kwh.toFixed(1)} ${this._getLabels().kwh_today}`
+        ? `${_fmt1(kwh)} ${_lblToday}`
         : (src.daily_energy ? '--' : '');
       tile.querySelector('.load-src-kwh').textContent = kwhStr;
       const pct = (!unavail && baseLoadW > 0) ? Math.min(100, Math.round((w / baseLoadW) * 100)) : 0;
@@ -1106,7 +1109,7 @@ class AresEnergyFlowCard extends HTMLElement {
         remTile.querySelector('.load-src-pct').textContent = remPctStr;
         const subText = hiddenCount > 0 ? `unmetered + ${hiddenCount} hidden` : 'unmetered';
         const remKwhStr = (allTopHaveEnergy && Number.isFinite(totalLoadKwh))
-          ? `${Math.max(0, totalLoadKwh - visibleTopSumKwh).toFixed(1)} kWh ${subText}`
+          ? `${_fmt1(Math.max(0, totalLoadKwh - visibleTopSumKwh))} kWh ${subText}`
           : (showPct ? subText : '');
         remTile.querySelector('.load-src-kwh').textContent = remKwhStr;
         const remRow2 = remTile.querySelectorAll('.load-src-row')[1];
@@ -3586,11 +3589,18 @@ const mode = this._getLayoutMode();
     // Optional: only draw a rail while its connection is actually carrying power.
     this._applyRailVisibility();
 
-    // UI Formatting (locale-aware matching Home Assistant's language)
-    const haLocale = this._hass?.locale?.language || undefined;
+    // UI Formatting (locale-aware matching Home Assistant's language, cached per locale+decimals)
+    const haLocale = this._hass?.locale?.language || '';
+    if (!this._numFmtCache) this._numFmtCache = new Map();
     const fmtDec = (n, d) => {
       try {
-        return new Intl.NumberFormat(haLocale, { minimumFractionDigits: d, maximumFractionDigits: d }).format(n);
+        const key = `${haLocale}|${d}`;
+        let nf = this._numFmtCache.get(key);
+        if (!nf) {
+          nf = new Intl.NumberFormat(haLocale || undefined, { minimumFractionDigits: d, maximumFractionDigits: d });
+          this._numFmtCache.set(key, nf);
+        }
+        return nf.format(n);
       } catch (e) {
         return n.toFixed(d);
       }
@@ -3670,7 +3680,7 @@ const mode = this._getLayoutMode();
 
     el.pwrSolar.textContent = fmtPwr(liveSolarW);
     el.kwhSolar.textContent = `${fmtKwh(solarYieldKwh)} ${lbls.kwh_today}`;
-    this._renderSolarSources(solarSrcs, solarSrcW, fmtPwr, liveSolarW);
+    this._renderSolarSources(solarSrcs, solarSrcW, fmtPwr, liveSolarW, fmtDec, lbls.kwh_today);
 
     const showFc = (this._config?.show_solar_forecast !== false);
     if (showFc && eSolcastToday) {
@@ -3777,7 +3787,7 @@ const mode = this._getLayoutMode();
       }
     } else if (liveImportW >= icpLimit * 0.70) {
       // Normal display when approaching threshold
-      el.badgeGridGuard.textContent = `${(icpLimit / 1000).toFixed(1)} kW MAX`;
+      el.badgeGridGuard.textContent = `${fmtDec(icpLimit / 1000, 1)} kW MAX`;
       el.badgeGridGuard.style.color = '';
       el.badgeGridGuard.style.background = '';
       el.badgeGridGuard.style.borderColor = '';
@@ -3819,7 +3829,7 @@ const mode = this._getLayoutMode();
       cardRoot.style.setProperty('--ares-load-tile-bg', isLight ? 'rgba(15, 23, 42, 0.04)' : 'rgba(0, 0, 0, 0.18)');
     }
     const loadSrcs = this._getLoadSources();
-    this._renderLoadSources(loadSrcs, fmtPwr, liveHomeW, selfConsumedKwh + kwhGridImport);
+    this._renderLoadSources(loadSrcs, fmtPwr, liveHomeW, selfConsumedKwh + kwhGridImport, fmtDec, lbls.kwh_today);
 
     // Dynamic Home Badge (restored from original design)
     const showHomeBadge = (this._config?.show_home_badge !== false);
@@ -3898,8 +3908,8 @@ const mode = this._getLayoutMode();
       if (batterySoc !== null && showBattSoc) {
         const prec = this._hass?.entities?.[ents.battery_soc]?.display_precision;
         const formattedSoc = (typeof prec === 'number')
-          ? batterySoc.toFixed(prec)
-          : (batterySoc % 1 === 0 ? batterySoc.toFixed(0) : batterySoc.toFixed(1));
+          ? fmtDec(batterySoc, prec)
+          : (batterySoc % 1 === 0 ? fmtDec(batterySoc, 0) : fmtDec(batterySoc, 1));
         const eBattTtf = this._hass?.states[ents.battery_time_to_full];
         const battTtfTxt = (eBattTtf?.state && !['unknown', 'unavailable'].includes(eBattTtf.state)) ? eBattTtf.state : null;
         const battMins = minsToFull(batterySoc, 100, this._config?.battery_capacity_kwh, (typeof batteryChargeW === 'number' ? batteryChargeW : 0), 1);
@@ -4255,7 +4265,7 @@ class HaEnergyFlowCard extends AresEnergyFlowCard {}
 const CARD_BUILD = (typeof __ARES_DEV_BUILD !== 'undefined' && __ARES_DEV_BUILD === true) ? 'dev' : 'prod';
 // Stamped version. .github/workflows/validate.yaml fails a tag push whose tag does not
 // match this string, so it cannot drift silently. Bump it in the release commit.
-const CARD_VERSION = '2.7.1';
+const CARD_VERSION = '2.7.2';
 AresEnergyFlowCard.BUILD = CARD_BUILD;
 AresEnergyFlowCard.VERSION = CARD_VERSION;
 AresEnergyFlowCardDev.BUILD = CARD_BUILD;
