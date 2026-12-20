@@ -739,7 +739,17 @@ class AresEnergyFlowCard extends HTMLElement {
       battery_discharged: l.battery_discharged || cfg.lbl_battery_discharged || 'Discharged',
       battery_discharged_today: l.battery_discharged_today || cfg.lbl_battery_discharged_today || 'Discharged Today',
       battery_discharged_sub: l.battery_discharged_sub || cfg.lbl_battery_discharged_sub || 'From battery',
-      battery_net: l.battery_net || cfg.lbl_battery_net || 'Net'
+      battery_net: l.battery_net || cfg.lbl_battery_net || 'Net',
+      kwh_today: l.kwh_today || cfg.lbl_kwh_today || 'kWh today',
+      kwh_remaining: l.kwh_remaining || cfg.lbl_kwh_remaining || 'kWh remaining',
+      kwh_est: l.kwh_est || cfg.lbl_kwh_est || 'kWh EST',
+      kwh_imported: l.kwh_imported || cfg.lbl_kwh_imported || 'kWh imported',
+      kwh_exported: l.kwh_exported || cfg.lbl_kwh_exported || 'kWh exported',
+      kwh_solar: l.kwh_solar || cfg.lbl_kwh_solar || 'kWh solar',
+      kwh_added: l.kwh_added || cfg.lbl_kwh_added || 'kWh added',
+      of_load: l.of_load || cfg.lbl_of_load || 'OF LOAD',
+      of_solar: l.of_solar || cfg.lbl_of_solar || 'OF SOLAR',
+      badge_charging: l.badge_charging || cfg.lbl_badge_charging || 'CHARGING'
     };
   }
 
@@ -2136,7 +2146,7 @@ class AresEnergyFlowCard extends HTMLElement {
               <!-- Row 1: Solar Self-Consumed -->
               <div style="display: flex; flex-direction: column; gap: 2px; width: 100%;">
                 <div style="display: flex; justify-content: space-between; align-items: baseline; width: 100%;">
-                  <span class="kpi-title" style="font-size: calc(9.5px * var(--ares-font-scale, 1)); font-weight: 800; color: ${cRowSelfTitle}; letter-spacing: 0.2px; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0;"><span id="lbl-self-consumed">${esc(lbls.self_consumed)}</span></span>
+                  <span class="kpi-title" style="font-size: calc(9.5px * var(--ares-font-scale, 1)); font-weight: 800; color: ${cRowSelfTitle}; letter-spacing: 0.2px; text-transform: uppercase; line-height: 1.15; min-width: 0;"><span id="lbl-self-consumed">${esc(lbls.self_consumed)}</span></span>
                   <span id="row-autarky-pct" class="kpi-pct" style="font-size: calc(16px * var(--ares-font-scale, 1)); font-weight: 900; color: ${cRowSelfTitle}; line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap; flex-shrink: 0; margin-left: 4px;">0%</span>
                 </div>
                 <div style="display: flex; justify-content: space-between; align-items: baseline; width: 100%;">
@@ -2153,7 +2163,7 @@ class AresEnergyFlowCard extends HTMLElement {
               <!-- Row 2: Utility Grid Reliance -->
               <div style="display: flex; flex-direction: column; gap: 2px; width: 100%;">
                 <div style="display: flex; justify-content: space-between; align-items: baseline; width: 100%;">
-                  <span class="kpi-title" style="font-size: calc(9.5px * var(--ares-font-scale, 1)); font-weight: 800; color: ${cRowGridTitle}; letter-spacing: 0.2px; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0;"><span id="lbl-grid-reliance">${esc(lbls.grid_reliance)}</span></span>
+                  <span class="kpi-title" style="font-size: calc(9.5px * var(--ares-font-scale, 1)); font-weight: 800; color: ${cRowGridTitle}; letter-spacing: 0.2px; text-transform: uppercase; line-height: 1.15; min-width: 0;"><span id="lbl-grid-reliance">${esc(lbls.grid_reliance)}</span></span>
                   <span id="row-grid-pct" class="kpi-pct" style="font-size: calc(16px * var(--ares-font-scale, 1)); font-weight: 900; color: ${cRowGridTitle}; line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap; flex-shrink: 0; margin-left: 4px;">0%</span>
                 </div>
                 <div style="display: flex; justify-content: space-between; align-items: baseline; width: 100%;">
@@ -2170,7 +2180,7 @@ class AresEnergyFlowCard extends HTMLElement {
               <!-- Row 3: Exported to Grid -->
               <div id="row-export-container" style="display: flex; flex-direction: column; gap: 2px; width: 100%;">
                 <div style="display: flex; justify-content: space-between; align-items: baseline; width: 100%;">
-                  <span class="kpi-title" style="font-size: calc(9.5px * var(--ares-font-scale, 1)); font-weight: 800; color: ${cRowExportTitle}; letter-spacing: 0.2px; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0;"><span id="lbl-exported">${esc(lbls.exported)}</span></span>
+                  <span class="kpi-title" style="font-size: calc(9.5px * var(--ares-font-scale, 1)); font-weight: 800; color: ${cRowExportTitle}; letter-spacing: 0.2px; text-transform: uppercase; line-height: 1.15; min-width: 0;"><span id="lbl-exported">${esc(lbls.exported)}</span></span>
                   <span id="row-export-pct" class="kpi-pct" style="font-size: calc(16px * var(--ares-font-scale, 1)); font-weight: 900; color: ${cRowExportTitle}; line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap; flex-shrink: 0; margin-left: 4px;">0%</span>
                 </div>
                 <div style="display: flex; justify-content: space-between; align-items: baseline; width: 100%;">
@@ -2187,7 +2197,7 @@ class AresEnergyFlowCard extends HTMLElement {
               <!-- Row 4: Battery Discharged Today (battery layouts only) -->
               <div id="row-battery-container" style="display: none; flex-direction: column; gap: 2px; width: 100%;">
                 <div style="display: flex; justify-content: space-between; align-items: baseline; width: 100%;">
-                  <span class="kpi-title" style="font-size: calc(9.5px * var(--ares-font-scale, 1)); font-weight: 800; color: ${cRowBattTitle}; letter-spacing: 0.2px; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0;"><span id="lbl-battery-row">${esc(lbls.battery_discharged_today)}</span></span>
+                  <span class="kpi-title" style="font-size: calc(9.5px * var(--ares-font-scale, 1)); font-weight: 800; color: ${cRowBattTitle}; letter-spacing: 0.2px; text-transform: uppercase; line-height: 1.15; min-width: 0;"><span id="lbl-battery-row">${esc(lbls.battery_discharged_today)}</span></span>
                   <span id="row-battery-pct" class="kpi-pct" style="font-size: calc(16px * var(--ares-font-scale, 1)); font-weight: 900; color: ${cRowBattTitle}; line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap; flex-shrink: 0; margin-left: 4px;">0%</span>
                 </div>
                 <div style="display: flex; justify-content: space-between; align-items: baseline; width: 100%;">
@@ -3575,8 +3585,16 @@ const mode = this._getLayoutMode();
     // Optional: only draw a rail while its connection is actually carrying power.
     this._applyRailVisibility();
 
-    // UI Formatting
-    const fmtPwr = (w) => (Math.abs(w) >= 1000 ? `${(w / 1000).toFixed(2)} kW` : `${Math.round(w)} W`);
+    // UI Formatting (locale-aware matching Home Assistant's language)
+    const haLocale = this._hass?.locale?.language || undefined;
+    const fmtDec = (n, d) => {
+      try {
+        return new Intl.NumberFormat(haLocale, { minimumFractionDigits: d, maximumFractionDigits: d }).format(n);
+      } catch (e) {
+        return n.toFixed(d);
+      }
+    };
+    const fmtPwr = (w) => (Math.abs(w) >= 1000 ? `${fmtDec(w / 1000, 2)} kW` : `${Math.round(w)} W`);
     // Minutes until a battery reaches its target, from what the card already knows. Null when
     // there is nothing to estimate from, so callers can fall back to their existing text.
     const fmtDur = (mins) => {
@@ -3593,7 +3611,7 @@ const mode = this._getLayoutMode();
       const kw = (powerW / 1000) * (eff > 0 ? eff : 1);
       return kw > 0 ? (need / kw) * 60 : null;
     };
-    const fmtKwh = (kwh) => (kwh ? kwh.toFixed(2) : '0.00');
+    const fmtKwh = (kwh) => (kwh ? fmtDec(kwh, 2) : fmtDec(0, 2));
 
     // Solar UI updates
     
@@ -3650,18 +3668,18 @@ const mode = this._getLayoutMode();
     }
 
     el.pwrSolar.textContent = fmtPwr(liveSolarW);
-    el.kwhSolar.textContent = `${fmtKwh(solarYieldKwh)} kWh today`;
+    el.kwhSolar.textContent = `${fmtKwh(solarYieldKwh)} ${lbls.kwh_today}`;
     this._renderSolarSources(solarSrcs, solarSrcW, fmtPwr, liveSolarW);
 
     const showFc = (this._config?.show_solar_forecast !== false);
     if (showFc && eSolcastToday) {
       const fcToday = this._parseEnergy(eSolcastToday);
-      el.badgeSolarForecast.textContent = `${fcToday.toFixed(1)} kWh EST`;
+      el.badgeSolarForecast.textContent = `${fmtDec(fcToday, 1)} ${lbls.kwh_est}`;
       el.badgeSolarForecast.style.display = 'inline-block';
 
       if (eSolcastRem) {
         const fcRem = this._parseEnergy(eSolcastRem);
-        el.kwhSolarRem.textContent = `${fcRem.toFixed(1)} kWh remaining`;
+        el.kwhSolarRem.textContent = `${fmtDec(fcRem, 1)} ${lbls.kwh_remaining}`;
         el.kwhSolarRem.style.display = 'block';
       }
 
@@ -3731,7 +3749,7 @@ const mode = this._getLayoutMode();
     };
 
     el.pwrGrid.textContent = fmtPwr(liveImportW);
-    el.kwhGrid.textContent = `${fmtKwh(this._parseEnergy(eGridImport))} kWh imported`;
+    el.kwhGrid.textContent = `${fmtKwh(this._parseEnergy(eGridImport))} ${lbls.kwh_imported}`;
 
     const icpLimit = (this._config.contract_power_limit_kw || 4.2) * 1000;
     const icpWarnRatio = this._config.contract_warning_pct || 0.85;
@@ -3792,9 +3810,9 @@ const mode = this._getLayoutMode();
     // Do not subtract total EV daily kWh from solar self-consumption: evDailyKwh combines
     // grid and solar charging, so subtracting it falsely zeroes Home solar on grid-charged days.
 
-    const homeSolarLabel = (this._config?.home_net_battery && this._config?.allow_grid_to_battery) ? 'home use' : 'solar';
+    const homeSolarLabel = (this._config?.home_net_battery && this._config?.allow_grid_to_battery) ? 'home use' : lbls.kwh_solar;
     el.pwrHome.textContent = fmtPwr(liveHomeW);
-    el.kwhHome.textContent = `${fmtKwh(homeSolarKwh)} kWh ${homeSolarLabel}`;
+    el.kwhHome.textContent = `${fmtKwh(homeSolarKwh)} ${homeSolarLabel}`;
     const cardRoot = this.shadowRoot?.querySelector('ha-card');
     if (cardRoot) {
       cardRoot.style.setProperty('--ares-load-tile-bg', isLight ? 'rgba(15, 23, 42, 0.04)' : 'rgba(0, 0, 0, 0.18)');
@@ -3980,7 +3998,7 @@ const mode = this._getLayoutMode();
       // Dynamic Formatter for EV views
       if (activeViewMode === 'soc_range') {
         el.pwrEv.textContent = hasSoc ? `${Math.round(rawSoc)}%` : fmtPwr(liveEvW);
-        el.kwhEv.textContent = hasRange ? `${Math.round(rawRange)} km range` : `${fmtKwh(evDailyKwh)} kWh added`;
+        el.kwhEv.textContent = hasRange ? `${Math.round(rawRange)} km range` : `${fmtKwh(evDailyKwh)} ${lbls.kwh_added}`;
       } else if (activeViewMode === 'target_status') {
         el.pwrEv.textContent = (typeof rawLimit === 'number' && !isNaN(rawLimit)) ? `Target: ${Math.round(rawLimit)}%` : (hasSoc ? `${Math.round(rawSoc)}%` : fmtPwr(liveEvW));
         const stateStr = eTeslaState?.state ? eTeslaState.state.toUpperCase() : 'PARKED';
@@ -3995,13 +4013,13 @@ const mode = this._getLayoutMode();
         el.kwhEv.textContent = hasSoc ? `${Math.round(rawSoc)}% · target ${Math.round(evTarget2)}%` : stateStr;
       } else if (activeViewMode === 'session_energy') {
         el.pwrEv.textContent = fmtPwr(liveEvW);
-        el.kwhEv.textContent = rawSessionKwh > 0 ? `${fmtKwh(rawSessionKwh)} kWh session` : `${fmtKwh(evDailyKwh)} kWh added`;
+        el.kwhEv.textContent = rawSessionKwh > 0 ? `${fmtKwh(rawSessionKwh)} kWh session` : `${fmtKwh(evDailyKwh)} ${lbls.kwh_added}`;
       } else {
         // Default: power_energy. "session" shows the live counter alone, for cars whose session
         // sensor is the only figure that moves while charging.
         el.pwrEv.textContent = fmtPwr(liveEvW);
         const evKwhShown = (this._config?.ev_energy_mode === 'session' && evSessionKwh > 0) ? evSessionKwh : evDailyKwh;
-        el.kwhEv.textContent = `${fmtKwh(evKwhShown)} kWh added`;
+        el.kwhEv.textContent = `${fmtKwh(evKwhShown)} ${lbls.kwh_added}`;
       }
 
       // Micro SoC progress bar under node
@@ -4046,7 +4064,7 @@ const mode = this._getLayoutMode();
 
     // Grid Out UI updates
     el.pwrExport.textContent = fmtPwr(liveExportW);
-    el.kwhExport.textContent = `${fmtKwh(this._parseEnergy(eGridExport))} kWh exported`;
+    el.kwhExport.textContent = `${fmtKwh(this._parseEnergy(eGridExport))} ${lbls.kwh_exported}`;
 
     // Autarky Scorecard Math & Rings
     const c1 = 427.26;
@@ -4083,10 +4101,10 @@ const mode = this._getLayoutMode();
       const tag = kwhEl?.parentElement?.querySelector('.kpi-tag');
       if (tag) tag.textContent = text;
     };
-    const loadBase = showBases ? `OF LOAD ${fmtKwh(kwhTotalLoad)}` : 'OF LOAD';
+    const loadBase = showBases ? `${lbls.of_load} ${fmtKwh(kwhTotalLoad)}` : lbls.of_load;
     setBase(el.rowSolarKwh, loadBase);
     setBase(el.rowGridKwh, loadBase);
-    setBase(el.rowExportKwh, showBases ? `OF SOLAR ${fmtKwh(kwhSolarYield)}` : 'OF SOLAR');
+    setBase(el.rowExportKwh, showBases ? `${lbls.of_solar} ${fmtKwh(kwhSolarYield)}` : lbls.of_solar);
     setBase(el.rowBatteryKwh, loadBase);
 
     el.rowGridPct.textContent = `${gridReliancePct}%`;
@@ -4107,7 +4125,7 @@ const mode = this._getLayoutMode();
     if (el.barBatteryDischarged) el.barBatteryDischarged.style.width = battDischargeKnown ? `${battUsedPct}%` : '0%';
     if (el.battToday) {
       if (battDischargeKnown) {
-        el.battToday.textContent = `${fmtKwh(kwhBattDischarged)} kWh today`;
+        el.battToday.textContent = `${fmtKwh(kwhBattDischarged)} ${lbls.kwh_today}`;
         el.battToday.style.display = 'block';
       } else {
         el.battToday.style.display = 'none';
@@ -5307,7 +5325,17 @@ class AresEnergyFlowCardDevEditor extends HTMLElement {
         lbl_battery_discharged: lbls.battery_discharged || '',
         lbl_battery_discharged_today: lbls.battery_discharged_today || '',
         lbl_battery_discharged_sub: lbls.battery_discharged_sub || '',
-        lbl_battery_net: lbls.battery_net || ''
+        lbl_battery_net: lbls.battery_net || '',
+        lbl_kwh_today: lbls.kwh_today || '',
+        lbl_kwh_remaining: lbls.kwh_remaining || '',
+        lbl_kwh_est: lbls.kwh_est || '',
+        lbl_kwh_imported: lbls.kwh_imported || '',
+        lbl_kwh_exported: lbls.kwh_exported || '',
+        lbl_kwh_solar: lbls.kwh_solar || '',
+        lbl_kwh_added: lbls.kwh_added || '',
+        lbl_of_load: lbls.of_load || '',
+        lbl_of_solar: lbls.of_solar || '',
+        lbl_badge_charging: lbls.badge_charging || ''
       };
       if (this._hass) this._forms.labels.hass = this._hass;
     }
@@ -5527,7 +5555,17 @@ class AresEnergyFlowCardDevEditor extends HTMLElement {
         lbl_battery_discharged: 'battery_discharged',
         lbl_battery_discharged_today: 'battery_discharged_today',
         lbl_battery_discharged_sub: 'battery_discharged_sub',
-        lbl_battery_net: 'battery_net'
+        lbl_battery_net: 'battery_net',
+        lbl_kwh_today: 'kwh_today',
+        lbl_kwh_remaining: 'kwh_remaining',
+        lbl_kwh_est: 'kwh_est',
+        lbl_kwh_imported: 'kwh_imported',
+        lbl_kwh_exported: 'kwh_exported',
+        lbl_kwh_solar: 'kwh_solar',
+        lbl_kwh_added: 'kwh_added',
+        lbl_of_load: 'of_load',
+        lbl_of_solar: 'of_solar',
+        lbl_badge_charging: 'badge_charging'
       };
       for (const [formKey, lKey] of Object.entries(lMap)) {
         if (val[formKey]) cfg.labels[lKey] = val[formKey];
@@ -5755,7 +5793,17 @@ class AresEnergyFlowCardDevEditor extends HTMLElement {
       { name: "lbl_battery_discharged", label: "Battery Tapped View: Discharged Label (Default: Discharged)", selector: { text: {} } },
       { name: "lbl_battery_discharged_today", label: "Scorecard Row 4 Title (Default: Discharged Today)", selector: { text: {} } },
       { name: "lbl_battery_discharged_sub", label: "Scorecard Row 4 Sub-Label (Default: From battery)", selector: { text: {} } },
-      { name: "lbl_battery_net", label: "Battery Tapped View: Net Prefix (Default: Net)", selector: { text: {} } }
+      { name: "lbl_battery_net", label: "Battery Tapped View: Net Prefix (Default: Net)", selector: { text: {} } },
+      { name: "lbl_kwh_today", label: "Sub-Label: kWh today", selector: { text: {} } },
+      { name: "lbl_kwh_remaining", label: "Sub-Label: kWh remaining", selector: { text: {} } },
+      { name: "lbl_kwh_est", label: "Badge: kWh EST", selector: { text: {} } },
+      { name: "lbl_kwh_imported", label: "Sub-Label: kWh imported", selector: { text: {} } },
+      { name: "lbl_kwh_exported", label: "Sub-Label: kWh exported", selector: { text: {} } },
+      { name: "lbl_kwh_solar", label: "Sub-Label: kWh solar", selector: { text: {} } },
+      { name: "lbl_kwh_added", label: "Sub-Label: kWh added", selector: { text: {} } },
+      { name: "lbl_of_load", label: "Scorecard Tag: OF LOAD", selector: { text: {} } },
+      { name: "lbl_of_solar", label: "Scorecard Tag: OF SOLAR", selector: { text: {} } },
+      { name: "lbl_badge_charging", label: "Badge: CHARGING", selector: { text: {} } }
     ];
   }
 
