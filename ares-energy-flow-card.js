@@ -1,7 +1,7 @@
 /**
  * Home Assistant Real-Time Energy Flow & Autarky Scorecard Card
  * Hardware-accelerated SVG power flow with WAAPI stutter-free velocity scaling and 3-ring autarky scorecard.
- * Version: v2.7.0 (Multiple Home consumers load_sources, parent nesting, remainder tile, and compact mode)
+ * Version: v2.7.1 (Customizable sub-line labels, wrapping scorecard titles, and HA locale number formatting)
  */
 
 const PALETTES = {
@@ -889,7 +889,8 @@ class AresEnergyFlowCard extends HTMLElement {
       if (!tile) return;
       tile.querySelector('.solar-src-pwr').textContent = fmtPwr(watts[i]);
       const eY = src.daily_yield ? this._hass.states[src.daily_yield] : null;
-      tile.querySelector('.solar-src-kwh').textContent = eY ? `${this._parseEnergy(eY).toFixed(1)} kWh today` : '';
+      const _lblKwhToday = this._getLabels().kwh_today;
+      tile.querySelector('.solar-src-kwh').textContent = eY ? `${this._parseEnergy(eY).toFixed(1)} ${_lblKwhToday}` : '';
       const pct = basePwr > 0 ? Math.round((watts[i] / basePwr) * 100) : 0;
       tile.querySelector('.solar-src-pct').textContent = basePwr > 0 ? `${pct}%` : '';
       tile.querySelector('.solar-src-bar').style.width = `${pct}%`;
@@ -1074,7 +1075,7 @@ class AresEnergyFlowCard extends HTMLElement {
       const { w, kwh, unavail } = readings[i];
       tile.querySelector('.load-src-pwr').textContent = unavail ? '--' : fmtPwr(w);
       const kwhStr = kwh !== null
-        ? `${kwh.toFixed(1)} kWh today`
+        ? `${kwh.toFixed(1)} ${this._getLabels().kwh_today}`
         : (src.daily_energy ? '--' : '');
       tile.querySelector('.load-src-kwh').textContent = kwhStr;
       const pct = (!unavail && baseLoadW > 0) ? Math.min(100, Math.round((w / baseLoadW) * 100)) : 0;
@@ -3954,7 +3955,7 @@ const mode = this._getLayoutMode();
       const showBattBadge = (this._config?.show_battery_badge !== false);
 
       if (batteryCharging) {
-        el.badgeBattery.textContent = 'CHARGING';
+        el.badgeBattery.textContent = lbls.badge_charging;
         el.badgeBattery.style.display = showBattBadge ? 'inline-block' : 'none';
       } else if (batteryDischarging) {
         el.badgeBattery.textContent = 'DISCHARGING';
@@ -4043,7 +4044,7 @@ const mode = this._getLayoutMode();
         el.badgeEv.style.borderColor = isLight ? hexToRgba(cEvToken, 0.35) : 'rgba(179, 136, 255, 0.4)';
 
         if (isEvActive) {
-          el.badgeEv.textContent = (this._config?.show_emojis !== false) ? '⚡ CHARGING' : 'CHARGING';
+          el.badgeEv.textContent = (this._config?.show_emojis !== false) ? `⚡ ${lbls.badge_charging}` : lbls.badge_charging;
           el.badgeEv.style.display = 'inline-block';
         } else if (hasSoc && activeViewMode === 'power_energy') {
           el.badgeEv.textContent = (this._config?.show_emojis !== false) ? `🔋 ${Math.round(rawSoc)}%` : `${Math.round(rawSoc)}%`;
@@ -4254,7 +4255,7 @@ class HaEnergyFlowCard extends AresEnergyFlowCard {}
 const CARD_BUILD = (typeof __ARES_DEV_BUILD !== 'undefined' && __ARES_DEV_BUILD === true) ? 'dev' : 'prod';
 // Stamped version. .github/workflows/validate.yaml fails a tag push whose tag does not
 // match this string, so it cannot drift silently. Bump it in the release commit.
-const CARD_VERSION = '2.7.0';
+const CARD_VERSION = '2.7.1';
 AresEnergyFlowCard.BUILD = CARD_BUILD;
 AresEnergyFlowCard.VERSION = CARD_VERSION;
 AresEnergyFlowCardDev.BUILD = CARD_BUILD;
