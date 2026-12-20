@@ -1,7 +1,7 @@
 /**
  * Home Assistant Real-Time Energy Flow & Autarky Scorecard Card
  * Hardware-accelerated SVG power flow with WAAPI stutter-free velocity scaling and 3-ring autarky scorecard.
- * Version: v2.7.2 (Locale-aware sub-tiles, cached Intl.NumberFormat, and hoisted labels)
+ * Version: v2.7.3 (Complete customizable labels for remaining EV, battery, and Home sub-lines)
  */
 
 const PALETTES = {
@@ -749,7 +749,14 @@ class AresEnergyFlowCard extends HTMLElement {
       kwh_added: l.kwh_added || cfg.lbl_kwh_added || 'kWh added',
       of_load: l.of_load || cfg.lbl_of_load || 'OF LOAD',
       of_solar: l.of_solar || cfg.lbl_of_solar || 'OF SOLAR',
-      badge_charging: l.badge_charging || cfg.lbl_badge_charging || 'CHARGING'
+      badge_charging: l.badge_charging || cfg.lbl_badge_charging || 'CHARGING',
+      badge_discharging: l.badge_discharging || cfg.lbl_badge_discharging || 'DISCHARGING',
+      badge_parked: l.badge_parked || cfg.lbl_badge_parked || 'PARKED',
+      home_use: l.home_use || cfg.lbl_home_use || 'home use',
+      to_full: l.to_full || cfg.lbl_to_full || 'to full',
+      km_range: l.km_range || cfg.lbl_km_range || 'km range',
+      kwh_session: l.kwh_session || cfg.lbl_kwh_session || 'kWh session',
+      target: l.target || cfg.lbl_target || 'Target'
     };
   }
 
@@ -3821,7 +3828,7 @@ const mode = this._getLayoutMode();
     // Do not subtract total EV daily kWh from solar self-consumption: evDailyKwh combines
     // grid and solar charging, so subtracting it falsely zeroes Home solar on grid-charged days.
 
-    const homeSolarLabel = (this._config?.home_net_battery && this._config?.allow_grid_to_battery) ? 'home use' : lbls.kwh_solar;
+    const homeSolarLabel = (this._config?.home_net_battery && this._config?.allow_grid_to_battery) ? lbls.home_use : lbls.kwh_solar;
     el.pwrHome.textContent = fmtPwr(liveHomeW);
     el.kwhHome.textContent = `${fmtKwh(homeSolarKwh)} ${homeSolarLabel}`;
     const cardRoot = this.shadowRoot?.querySelector('ha-card');
@@ -3914,7 +3921,7 @@ const mode = this._getLayoutMode();
         const battTtfTxt = (eBattTtf?.state && !['unknown', 'unavailable'].includes(eBattTtf.state)) ? eBattTtf.state : null;
         const battMins = minsToFull(batterySoc, 100, this._config?.battery_capacity_kwh, (typeof batteryChargeW === 'number' ? batteryChargeW : 0), 1);
         const battToFull = battTtfTxt || (battMins ? fmtDur(battMins) : null);
-        el.kwhBattery.textContent = battToFull ? `${formattedSoc}% SoC · ${battToFull} to full` : `${formattedSoc}% SoC`;
+        el.kwhBattery.textContent = battToFull ? `${formattedSoc}% SoC · ${battToFull} ${lbls.to_full}` : `${formattedSoc}% SoC`;
         if (el.barBatterySocFill) el.barBatterySocFill.style.width = `${Math.min(100, Math.max(0, batterySoc))}%`;
         if (el.barBatterySocBox) el.barBatterySocBox.style.display = 'block';
       } else {
@@ -3932,13 +3939,13 @@ const mode = this._getLayoutMode();
         if (battTapMode === 'health_diagnostics') {
           const eTemp = ents.battery_temp ? this._hass?.states[ents.battery_temp] : null;
           const eSoh = ents.battery_soh ? this._hass?.states[ents.battery_soh] : null;
-          const tempVal = eTemp ? `${parseFloat(eTemp.state).toFixed(0)}°C` : '--°C';
-          const sohVal = eSoh ? `${parseFloat(eSoh.state).toFixed(0)}% SoH` : '--% SoH';
+          const tempVal = eTemp ? `${fmtDec(parseFloat(eTemp.state), 0)}°C` : '--°C';
+          const sohVal = eSoh ? `${fmtDec(parseFloat(eSoh.state), 0)}% SoH` : '--% SoH';
           el.batteryStat1Val.textContent = tempVal;
           el.batteryStat2Val.textContent = sohVal;
           el.batteryStat1Lbl.textContent = 'Temperature';
           el.batteryStat2Lbl.textContent = 'Battery Health';
-          el.batteryStatSub.textContent = `Current SoC: ${batterySoc !== null ? batterySoc.toFixed(0) : 0}%`;
+          el.batteryStatSub.textContent = `Current SoC: ${batterySoc !== null ? fmtDec(batterySoc, 0) : 0}%`;
         } else if (battTapMode === 'custom_sensors') {
           const eC1 = this._config?.battery_custom_stat_1 ? this._hass?.states[this._config.battery_custom_stat_1] : null;
           const eC2 = this._config?.battery_custom_stat_2 ? this._hass?.states[this._config.battery_custom_stat_2] : null;
@@ -3968,7 +3975,7 @@ const mode = this._getLayoutMode();
         el.badgeBattery.textContent = lbls.badge_charging;
         el.badgeBattery.style.display = showBattBadge ? 'inline-block' : 'none';
       } else if (batteryDischarging) {
-        el.badgeBattery.textContent = 'DISCHARGING';
+        el.badgeBattery.textContent = lbls.badge_discharging;
         el.badgeBattery.style.display = showBattBadge ? 'inline-block' : 'none';
       } else {
         el.badgeBattery.style.display = 'none';
@@ -4009,22 +4016,22 @@ const mode = this._getLayoutMode();
       // Dynamic Formatter for EV views
       if (activeViewMode === 'soc_range') {
         el.pwrEv.textContent = hasSoc ? `${Math.round(rawSoc)}%` : fmtPwr(liveEvW);
-        el.kwhEv.textContent = hasRange ? `${Math.round(rawRange)} km range` : `${fmtKwh(evDailyKwh)} ${lbls.kwh_added}`;
+        el.kwhEv.textContent = hasRange ? `${Math.round(rawRange)} ${lbls.km_range}` : `${fmtKwh(evDailyKwh)} ${lbls.kwh_added}`;
       } else if (activeViewMode === 'target_status') {
-        el.pwrEv.textContent = (typeof rawLimit === 'number' && !isNaN(rawLimit)) ? `Target: ${Math.round(rawLimit)}%` : (hasSoc ? `${Math.round(rawSoc)}%` : fmtPwr(liveEvW));
-        const stateStr = eTeslaState?.state ? eTeslaState.state.toUpperCase() : 'PARKED';
+        el.pwrEv.textContent = (typeof rawLimit === 'number' && !isNaN(rawLimit)) ? `${lbls.target}: ${Math.round(rawLimit)}%` : (hasSoc ? `${Math.round(rawSoc)}%` : fmtPwr(liveEvW));
+        const stateStr = eTeslaState?.state ? eTeslaState.state.toUpperCase() : lbls.badge_parked;
         const evTarget = (typeof rawLimit === 'number' && !isNaN(rawLimit)) ? rawLimit : (this._config?.ev_charge_limit_pct || 100);
         const evMins = hasSoc ? minsToFull(rawSoc, evTarget, this._config?.ev_capacity_kwh, liveEvW, this._config?.ev_charge_efficiency || 0.9) : null;
-        el.kwhEv.textContent = rawTimeToFull ? `${rawTimeToFull} to full` : (evMins ? `${fmtDur(evMins)} to full` : stateStr);
+        el.kwhEv.textContent = rawTimeToFull ? `${rawTimeToFull} ${lbls.to_full}` : (evMins ? `${fmtDur(evMins)} ${lbls.to_full}` : stateStr);
       } else if (activeViewMode === 'time_to_full') {
         const evTarget2 = (typeof rawLimit === 'number' && !isNaN(rawLimit)) ? rawLimit : (this._config?.ev_charge_limit_pct || 100);
         const evMins2 = hasSoc ? minsToFull(rawSoc, evTarget2, this._config?.ev_capacity_kwh, liveEvW, this._config?.ev_charge_efficiency || 0.9) : null;
         const durTxt = rawTimeToFull || (evMins2 ? fmtDur(evMins2) : null);
         el.pwrEv.textContent = durTxt || '--';
-        el.kwhEv.textContent = hasSoc ? `${Math.round(rawSoc)}% · target ${Math.round(evTarget2)}%` : stateStr;
+        el.kwhEv.textContent = hasSoc ? `${Math.round(rawSoc)}% · ${lbls.target.toLowerCase()} ${Math.round(evTarget2)}%` : (eTeslaState?.state ? eTeslaState.state.toUpperCase() : lbls.badge_parked);
       } else if (activeViewMode === 'session_energy') {
         el.pwrEv.textContent = fmtPwr(liveEvW);
-        el.kwhEv.textContent = rawSessionKwh > 0 ? `${fmtKwh(rawSessionKwh)} kWh session` : `${fmtKwh(evDailyKwh)} ${lbls.kwh_added}`;
+        el.kwhEv.textContent = rawSessionKwh > 0 ? `${fmtKwh(rawSessionKwh)} ${lbls.kwh_session}` : `${fmtKwh(evDailyKwh)} ${lbls.kwh_added}`;
       } else {
         // Default: power_energy. "session" shows the live counter alone, for cars whose session
         // sensor is the only figure that moves while charging.
@@ -4044,7 +4051,7 @@ const mode = this._getLayoutMode();
 
       // Header Badge
       const rawState = eTeslaState?.state ? String(eTeslaState.state).toLowerCase() : '';
-      const stateTxt = (rawState && rawState !== 'unknown' && rawState !== 'unavailable') ? rawState.toUpperCase() : (isEvActive ? 'CHARGING' : 'PARKED');
+      const stateTxt = (rawState && rawState !== 'unknown' && rawState !== 'unavailable') ? rawState.toUpperCase() : (isEvActive ? lbls.badge_charging : lbls.badge_parked);
 
       const showEvBadge = (this._config?.show_ev_badge !== false) && (this._config?.show_ev_soc_badge !== false);
       if (showEvBadge && el.badgeEv) {
@@ -4265,7 +4272,7 @@ class HaEnergyFlowCard extends AresEnergyFlowCard {}
 const CARD_BUILD = (typeof __ARES_DEV_BUILD !== 'undefined' && __ARES_DEV_BUILD === true) ? 'dev' : 'prod';
 // Stamped version. .github/workflows/validate.yaml fails a tag push whose tag does not
 // match this string, so it cannot drift silently. Bump it in the release commit.
-const CARD_VERSION = '2.7.2';
+const CARD_VERSION = '2.7.3';
 AresEnergyFlowCard.BUILD = CARD_BUILD;
 AresEnergyFlowCard.VERSION = CARD_VERSION;
 AresEnergyFlowCardDev.BUILD = CARD_BUILD;
@@ -5346,7 +5353,14 @@ class AresEnergyFlowCardDevEditor extends HTMLElement {
         lbl_kwh_added: lbls.kwh_added || '',
         lbl_of_load: lbls.of_load || '',
         lbl_of_solar: lbls.of_solar || '',
-        lbl_badge_charging: lbls.badge_charging || ''
+        lbl_badge_charging: lbls.badge_charging || '',
+        lbl_badge_discharging: lbls.badge_discharging || '',
+        lbl_badge_parked: lbls.badge_parked || '',
+        lbl_home_use: lbls.home_use || '',
+        lbl_to_full: lbls.to_full || '',
+        lbl_km_range: lbls.km_range || '',
+        lbl_kwh_session: lbls.kwh_session || '',
+        lbl_target: lbls.target || ''
       };
       if (this._hass) this._forms.labels.hass = this._hass;
     }
@@ -5576,7 +5590,14 @@ class AresEnergyFlowCardDevEditor extends HTMLElement {
         lbl_kwh_added: 'kwh_added',
         lbl_of_load: 'of_load',
         lbl_of_solar: 'of_solar',
-        lbl_badge_charging: 'badge_charging'
+        lbl_badge_charging: 'badge_charging',
+        lbl_badge_discharging: 'badge_discharging',
+        lbl_badge_parked: 'badge_parked',
+        lbl_home_use: 'home_use',
+        lbl_to_full: 'to_full',
+        lbl_km_range: 'km_range',
+        lbl_kwh_session: 'kwh_session',
+        lbl_target: 'target'
       };
       for (const [formKey, lKey] of Object.entries(lMap)) {
         if (val[formKey]) cfg.labels[lKey] = val[formKey];
@@ -5814,7 +5835,14 @@ class AresEnergyFlowCardDevEditor extends HTMLElement {
       { name: "lbl_kwh_added", label: "Sub-Label: kWh added", selector: { text: {} } },
       { name: "lbl_of_load", label: "Scorecard Tag: OF LOAD", selector: { text: {} } },
       { name: "lbl_of_solar", label: "Scorecard Tag: OF SOLAR", selector: { text: {} } },
-      { name: "lbl_badge_charging", label: "Badge: CHARGING", selector: { text: {} } }
+      { name: "lbl_badge_charging", label: "Badge: CHARGING", selector: { text: {} } },
+      { name: "lbl_badge_discharging", label: "Badge: DISCHARGING", selector: { text: {} } },
+      { name: "lbl_badge_parked", label: "Badge: PARKED", selector: { text: {} } },
+      { name: "lbl_home_use", label: "Sub-Label: home use", selector: { text: {} } },
+      { name: "lbl_to_full", label: "Sub-Label: to full", selector: { text: {} } },
+      { name: "lbl_km_range", label: "Sub-Label: km range", selector: { text: {} } },
+      { name: "lbl_kwh_session", label: "Sub-Label: kWh session", selector: { text: {} } },
+      { name: "lbl_target", label: "Label: Target", selector: { text: {} } }
     ];
   }
 
