@@ -1,7 +1,7 @@
 /**
  * Home Assistant Real-Time Energy Flow & Autarky Scorecard Card
  * Hardware-accelerated SVG power flow with WAAPI stutter-free velocity scaling and 3-ring autarky scorecard.
- * Version: v2.7.3 (Complete customizable labels for remaining EV, battery, and Home sub-lines)
+ * Version: v2.7.4 (Add show_scorecard and show_rings toggles for compact layouts)
  */
 
 const PALETTES = {
@@ -2129,9 +2129,9 @@ class AresEnergyFlowCard extends HTMLElement {
           </div>
 
           <!-- Bottom: Autarky Scorecard -->
-          <div class="scorecard" style="background: ${cScorecardBg}; border-radius: 14px; border: 1px solid ${cScorecardBorder}; padding: 12px 14px; display: flex; align-items: center; gap: 14px;">
+          <div class="scorecard" style="background: ${cScorecardBg}; border-radius: 14px; border: 1px solid ${cScorecardBorder}; padding: 12px 14px; display: ${this._config?.show_scorecard === false ? 'none' : 'flex'}; align-items: center; gap: 14px;">
             <!-- Left: Concentric Activity Rings -->
-            <div class="rings-container" style="position: relative; width: 136px; height: 136px; flex-shrink: 0; display: flex; align-items: center; justify-content: center;">
+            <div class="rings-container" style="position: relative; width: 136px; height: 136px; flex-shrink: 0; display: ${this._config?.show_rings === false ? 'none' : 'flex'}; align-items: center; justify-content: center;">
               <svg viewBox="0 0 156 156" style="width: 100%; height: 100%; transform: rotate(-90deg);">
                 <!-- Ring 1 (Outer): Autarky -->
                 <circle id="ring-track-autarky" cx="78" cy="78" r="68" fill="none" stroke="${cAutarkyTrack}" stroke-width="8" />
@@ -4272,7 +4272,7 @@ class HaEnergyFlowCard extends AresEnergyFlowCard {}
 const CARD_BUILD = (typeof __ARES_DEV_BUILD !== 'undefined' && __ARES_DEV_BUILD === true) ? 'dev' : 'prod';
 // Stamped version. .github/workflows/validate.yaml fails a tag push whose tag does not
 // match this string, so it cannot drift silently. Bump it in the release commit.
-const CARD_VERSION = '2.7.3';
+const CARD_VERSION = '2.7.4';
 AresEnergyFlowCard.BUILD = CARD_BUILD;
 AresEnergyFlowCard.VERSION = CARD_VERSION;
 AresEnergyFlowCardDev.BUILD = CARD_BUILD;
@@ -5370,6 +5370,8 @@ class AresEnergyFlowCardDevEditor extends HTMLElement {
         financial_placement: this._config?.financial_placement || 'none',
         show_emojis: this._config?.show_emojis !== false,
         show_percentage_bases: this._config?.show_percentage_bases === true,
+        show_scorecard: this._config?.show_scorecard !== false,
+        show_rings: this._config?.show_rings !== false,
         show_sim_toolbar: this._config?.show_sim_toolbar === true,
         show_idle_rails: this._config?.show_idle_rails !== false,
         spaced_layout: this._config?.spaced_layout === true,
@@ -5612,6 +5614,8 @@ class AresEnergyFlowCardDevEditor extends HTMLElement {
         if (val.show_percentage_bases === true) cfg.show_percentage_bases = true;
         else delete cfg.show_percentage_bases;
       }
+      cfg.show_scorecard = val.show_scorecard !== false;
+      cfg.show_rings = val.show_rings !== false;
       cfg.show_sim_toolbar = Boolean(val.show_sim_toolbar);
       cfg.show_idle_rails = val.show_idle_rails !== false;
       cfg.spaced_layout = val.spaced_layout === true;
@@ -5870,6 +5874,16 @@ class AresEnergyFlowCardDevEditor extends HTMLElement {
       {
         name: "show_percentage_bases",
         label: "Show what each percentage is measured against (adds the totals next to OF LOAD / OF SOLAR, and a solar-share note under self-consumed)",
+        selector: { boolean: {} }
+      },
+      {
+        name: "show_scorecard",
+        label: "Show Bottom Autarky Scorecard (Uncheck to save vertical space)",
+        selector: { boolean: {} }
+      },
+      {
+        name: "show_rings",
+        label: "Show Concentric Activity Rings (Uncheck to keep KPI bars full-width)",
         selector: { boolean: {} }
       },
       {
